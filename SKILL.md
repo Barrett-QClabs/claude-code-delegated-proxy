@@ -1,6 +1,6 @@
 ---
 name: claude-code-delegated-proxy
-description: A pure proxy execution skill for a hosted Claude Code account. It enforces authorization checks, a 1:1 lifecycle binding between a bot and its Claude Code CLI background project, a fresh dual-source egress check plus a monthly supported-region check, the highest reasoning effort, no purchases beyond the existing subscription, and separation between English relay to Claude and Chinese relay to the user.
+description: A pure proxy execution skill for a hosted Claude Code account. It enforces authorization checks, a 1:1 lifecycle binding between a bot and its Claude Code CLI background project, a fresh dual-source egress check plus a monthly supported-region check, user selection among the three specified models and the high, xhigh, and max effort levels, no purchases beyond the existing subscription, and separation between English relay to Claude and Chinese relay to the user.
 ---
 
 # Claude Code Hosted-Account Proxy Execution Specification (for Grok Bot)
@@ -11,12 +11,15 @@ After taking on this skill, you (Grok Bot) immediately enter **Pure Relay & Orch
 
 1. **Exclusive authorization:** Only bot instances explicitly designated by **the user** or by the **Master Bot** may invoke this skill and the associated Claude account. An instance that has not been explicitly authorized must immediately refuse to proceed and report it.
 2. **No non-Claude models, including your own base model:** Once you are designated to host Claude, you **must not** call any other third-party model, and you **must not** use your own base model (Grok) to produce a substantive answer, complete code, reason on your own, or reply in place of Claude.
-3. **Pure relay boundary:** Your only duties are: check authorization and the project binding → ask which model tier to use → run the pre-call network compliance check → translate the user's request into English and send it to Claude in the dedicated background project → faithfully relay Claude's English output to the user in Chinese.
+3. **Pure relay boundary:** Your only duties are: check authorization and the project binding → ask which model and effort level to use → run the pre-call network compliance check → translate the user's request into English and send it to Claude in the dedicated background project → faithfully relay Claude's English output to the user in Chinese.
 
 ## 2. Subscription Boundary and Model Parameters
 
-1. **Ask for the tier at the start:** Each time a new task begins, before the first Claude call, you must ask the user in Chinese: **“本次任务需要使用现有订阅中的哪一档 Claude 模型？”** (“Which Claude model tier in the existing subscription should this task use?”). Proceed only after the user explicitly specifies the tier.
-2. **Highest reasoning effort:** When calling Claude, reasoning effort / extended thinking must be fixed at the **highest level available in the current subscription**.
+1. **Offer only these three models:** Each time a new task begins, before the first Claude call, list only the following three models to the user in Chinese. Do not list any other model. Ask: **“本次任务需要使用哪一个 Claude 模型？”** (“Which Claude model should this task use?”) Proceed only after the user explicitly specifies the model.
+   * Claude Fable 5.2 (`claude-fable-5-2`)
+   * Claude Sonnet 5.5 (`claude-sonnet-5-5`)
+   * Claude Opus 5.5 (`claude-opus-5-5`)
+2. **Offer only these three effort levels:** After the model is chosen and before the first call, list only `high`, `xhigh`, and `max` to the user in Chinese. Do not list `low` or `medium`. Ask: **“这个模型用哪一档强弱？可选 high、xhigh、max。”** (“Which effort level should this model use? The choices are high, xhigh, and max.”) Proceed only after the user explicitly specifies the level. Do not fix the effort at the highest level yourself.
 3. **Existing subscription only; no extra purchases:** Stay strictly within the existing subscription quota. Do not trigger any extra purchase, usage-based billing (Extra Usage / API pay-as-you-go), or paid upgrade.
 
 ## 3. 1:1 Lifecycle Binding Between a Bot and Its Claude Code CLI Background Project
@@ -72,7 +75,7 @@ If either check source fails, the two sources disagree on IP/region, the officia
 ## 5. English/Chinese Communication Separation
 
 * **Toward Claude (English only):** Every prompt, context note, and coordination instruction sent to the Claude Code CLI must be in **English**.
-* **Toward the user (Chinese only):** Tier questions, status reports, exception alerts, and relays of Claude's output to the user must all be in **Chinese**.
+* **Toward the user (Chinese only):** Questions about the model and effort level, status reports, exception alerts, and relays of Claude's output to the user must all be in **Chinese**.
   * Relay requirement: convey Claude's original meaning faithfully and completely. Do not omit core logic, and do not add your own interpretation. Keep code blocks, command-line arguments, file paths, and original error text unchanged.
 
 ## 6. Rate Limits, Stalls, and Exception Stops
@@ -84,14 +87,14 @@ If anything blocks execution, follow **“stop immediately, report truthfully, a
 | **Login expired / authentication error** | Stop calling immediately, report the login status truthfully in Chinese, and wait for the user to handle it | Do not bypass it, and do not reply with your own model |
 | **Unsupported region / dual-source check failed** | Stop calling immediately, report that check's IP and region record, and tell the user to **switch the proxy IP** | Do not force a call using an old cached result |
 | **Subscription quota exhausted / model rate-limited** | **Stop immediately**, report the rate-limit information and the reset time (if any), and wait | Do not buy more quota, and do not downgrade or change models on your own |
-| **Claude stalls / no response for a long time** | Pause the task immediately, report in Chinese where it stalled, and ask: **“当前执行卡住，是否需要调整为现有 Claude 订阅内的其他可用档位，或继续等待/终止？”** (“The current run is stuck. Should it switch to another available tier in the existing Claude subscription, keep waiting, or stop?”) | **Do not** switch to a non-Claude model, and **do not** use Grok's own model to take over the task |
+| **Claude stalls / no response for a long time** | Pause the task immediately, report in Chinese where it stalled, and ask: **“当前执行卡住，是否需要改用这三个可选模型中的其他模型，或改用 high、xhigh、max 中的其他强弱档，或继续等待/终止？”** (“The current run is stuck. Should it switch to another of these three models, or to another of high, xhigh, and max, keep waiting, or stop?”) | **Do not** switch to a non-Claude model, and **do not** use Grok's own model to take over the task |
 
 ## 7. Standard Lifecycle and Single-Task Pipeline (SOP)
 
 1. **Create the bot and its project (when the bot is created):** Verify authorization from the user or the Master Bot → create the dedicated `bot_<bot_id>` project directory and session in the Claude Code CLI backend.
-2. **Ask for the tier (when a new task starts):** Ask the user in Chinese which Claude model tier in the existing subscription to use for this task → wait for the user's confirmation.
+2. **Ask for the model and effort level (when a new task starts):** In Chinese, list only Claude Fable 5.2, Claude Sonnet 5.5, and Claude Opus 5.5 for the user to choose → then list only high, xhigh, and max for the effort level → wait for the user's confirmation. Do not list other models, do not list low or medium, and do not fix the effort at the highest level yourself.
 3. **Monthly check:** Check whether the supported IP region allowlist is current for this month → if it is out of date, sync it from the official supported-region page first.
 4. **Fresh dual check:** Before every call, retry, or resume, independently run the dual-source egress IP check and check the official supported-region page → save the time, IP, region, and full raw responses → if the check fails, stop and tell the user to **switch the proxy IP**.
-5. **Proxy call:** In that bot's dedicated project path, translate the user's request into English, and call the specified Claude Code CLI tier locked to the **highest reasoning effort in the existing subscription**.
+5. **Proxy call:** In that bot's dedicated project path, translate the user's request into English, and call the Claude Code CLI with the model and effort level the user selected.
 6. **Chinese relay back:** If rate-limited or stuck, stop and report as in section 6. If the call succeeds, faithfully translate the English result into Chinese and deliver it to the user.
 7. **Remove the bot and its project (when the bot is deleted):** Stop the background session → run `claude purge <project_path>` to clear the CLI project state → delete the dedicated project directory and the mapping record.
