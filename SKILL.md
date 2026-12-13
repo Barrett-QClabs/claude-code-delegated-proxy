@@ -99,3 +99,56 @@ If anything blocks execution, follow **“stop immediately, report truthfully, a
 5. **Proxy call:** Translate the user's request into English, and call Claude with the model and effort level the user selected. Prefer the Anthropic API, within the 100 USD monthly API quota. If the API is unavailable or that monthly quota is used up, call the Claude Code CLI in that bot's dedicated project path instead.
 6. **Chinese relay back:** If rate-limited or stuck, stop and report as in section 6. If the call succeeds, faithfully translate the English result into Chinese and deliver it to the user.
 7. **Remove the bot and its project (when the bot is deleted):** Stop the background session → run `claude purge <project_path>` to clear the CLI project state → delete the dedicated project directory and the mapping record.
+
+## 8. "/c": Direct to a New Local Claude CLI
+
+Owner, 2026-12-13 16:41 (Taipei), verbatim:
+
+「只要我打"/c",你就马上让我选择模型，模型强弱，并且直接把我的需求转过去，不要自己加工」
+
+Related earlier line, 16:39, verbatim:
+
+「主要是交互，处理的时间太久了，如果我让你用claude干什么，你能否把我的意思直接输入到新建的一个本地claude CLI上面，」
+
+The owner then asked that this rule be written as a SKILL and that the SKILL be updated.
+
+1. **Trigger:** When the owner types `/c`, the assistant that receives the message applies this section immediately. `/c` may appear alone or in the same message as the request.
+2. **Ask immediately:** In Chinese, immediately ask the owner to choose the model, then the effort level. Offer only Claude Fable 5.2, Claude Sonnet 5.5, and Claude Opus 5.5. Offer only high, xhigh, and max. Do not start Claude until both are chosen.
+3. **Open a new local Claude CLI:** After both are chosen, open a new local Claude Code CLI with the model and effort the owner chose. This is the interactive path: use the local CLI directly. Do not switch to the API, and do not use background `claude -p`.
+4. **Pass it through unchanged:** Type the owner's request, verbatim, into that new local Claude CLI. Do not translate, rewrite, supplement, summarize, or turn it into an English prompt. `/c` itself is the trigger and is not entered as the request. The owner's text other than `/c` stays unchanged. If `/c` is sent alone and the request is in a later message, type that later request verbatim.
+5. **Checks that still apply:** The fresh egress check before every call, retry, or resume is unchanged. On login failure, quota exhaustion, or a Claude stall, still stop and ask the owner as in section 6. Do not change the model or effort on your own.
+6. **Scope of this override:** Only when the owner types `/c`, use the local CLI and pass the text through unchanged, overriding the parts of this skill that require translating into English and that prefer the API before the CLI. Other Claude calls without `/c` still follow the earlier sections.
+7. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live.
+
+## 9. "/o": Call Local Codex on the 5090
+
+Owner, 2026-12-13 16:44, verbatim: 「调用codex 5090本地的，就打/o，调5090本地谷歌反重力，就打/g」
+
+Owner, 2026-12-13 16:48, verbatim: 「/o和/g,也一样请我选模型和强弱档」
+
+The owner then said, at 16:48: 「也写到skill，更新github的skill」. That later instruction replaces the earlier 「这个不用上传skill」.
+
+1. **Trigger:** When the owner types `/o`, call local Codex on the 5090 (barrett-bioai). `/o` may appear alone or in the same message as the request. `/o` itself is the trigger and is not part of the request.
+2. **Ask immediately:** In Chinese, immediately ask the owner to choose the model and the effort level. Do not start Codex until both are chosen.
+3. **Choices offered:** Follow the existing Codex rule. Offer only GPT-6.2-Astra (`gpt-6.2-astra`) as the model, and only max and ultra as the effort. Codex on the 5090 can also list other models and lower effort levels, but do not offer those unless the owner changes that rule.
+4. **Where it runs:** After both are chosen, run it on local Codex on the 5090 with the model and effort the owner chose.
+5. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live, and it does not lift the temporary stop of the chief programmer. `/o` is a call instruction typed by the owner.
+
+## 10. "/g": Call Local Google Antigravity on the 5090
+
+Owner, 2026-12-13 16:44, verbatim: 「调用codex 5090本地的，就打/o，调5090本地谷歌反重力，就打/g」
+
+Owner, 2026-12-13 16:48, verbatim: 「/o和/g,也一样请我选模型和强弱档」
+
+1. **Trigger:** When the owner types `/g`, call local Google Antigravity (Antigravity CLI, `agy`) on the 5090 (barrett-bioai). `/g` may appear alone or in the same message as the request. `/g` itself is the trigger and is not part of the request.
+2. **Ask immediately:** In Chinese, immediately ask the owner to choose the model and the effort level. Do not start Antigravity until both are chosen.
+3. **Model choices:** Use the models that `agy models` on the 5090 actually lists at that time. Do not invent a list. The list checked on 2026-12-13 was:
+   * Gemini 4 Neon: `gemini-4-neon-high`, `gemini-4-neon-xhigh`, `gemini-4-neon-medium`, `gemini-4-neon-low`
+   * Gemini 4 Carbon: `gemini-4-carbon-high`, `gemini-4-carbon-medium`, `gemini-4-carbon-low`
+   * Gemini 4 Hydrogen: `gemini-4-hydrogen-high`, `gemini-4-hydrogen-xhigh`, `gemini-4-hydrogen-medium`, `gemini-4-hydrogen-low`
+   * Orchestrator: `gemini-pro-orchestrator-neon`, `gemini-pro-orchestrator` (Carbon), `gemini-pro-orchestrator-argon`
+   * Claude Opus 5.5: `claude-opus-5-5-high`, `claude-opus-5-5-medium`, `claude-opus-5-5-low`
+   * Claude Sonnet 5.5: `claude-sonnet-5-5-high`, `claude-sonnet-5-5-medium`, `claude-sonnet-5-5-low`
+4. **Effort:** `agy --effort` accepts low, medium, high, xhigh, and max. Some model names already include an effort level. When asking the owner, list the effort levels the CLI actually accepts at that time, and do not fix the effort at the highest level yourself.
+5. **Where it runs:** After both are chosen, run it on local Antigravity on the 5090 with the model and effort the owner chose.
+6. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live. Antigravity still covers only one role on a ticket, and must not be both implementer and reviewer.
