@@ -138,7 +138,9 @@ The owner then said, at 16:48: 「也写到skill，更新github的skill」. That
 
 1. **Trigger:** When the owner types `/o`, call local Codex on the 5090 (barrett-bioai). `/o` may appear alone or in the same message as the request. `/o` itself is the trigger and is not part of the request.
 2. **Ask immediately:** In Chinese, immediately ask the owner to choose the model and the effort level. Do not start Codex until both are chosen.
-3. **Choices offered:** Follow the existing Codex rule. Offer only GPT-6.2-Astra (`gpt-6.2-astra`) as the model, and only max and ultra as the effort. Codex on the 5090 can also list other models and lower effort levels, but do not offer those unless the owner changes that rule.
+Owner, 2026-12-14 16:21 (Asia/Taipei), verbatim: 「每次/o选择模型，请直接给我chatgpt的最新模型，比如现在是6.3」
+
+3. **Choices offered:** When asking the owner to choose the model, give ChatGPT's latest model directly. Do not keep offering only the older GPT-6.2-Astra, and do not list older versions alongside other models. On 2026-12-14 the owner said the latest is 6.3, that is GPT-6.3-Astra. If a newer ChatGPT model appears later, offer that latest one. Still ask the owner to choose the effort, and offer only max and ultra.
 4. **Where it runs:** After both are chosen, run it on local Codex on the 5090 with the model and effort the owner chose.
 5. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live, and it does not lift the temporary stop of the chief programmer. `/o` is a call instruction typed by the owner.
 
