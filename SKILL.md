@@ -165,3 +165,13 @@ Owner, 2026-12-13 16:48, verbatim: 「/o和/g,也一样请我选模型和强弱�
 4. **Effort:** `agy --effort` accepts low, medium, high, xhigh, and max. Some model names already include an effort level. When asking the owner, list the effort levels the CLI actually accepts at that time, and do not fix the effort at the highest level yourself.
 5. **Where it runs:** After both are chosen, run it on local Antigravity on the 5090 with the model and effort the owner chose.
 6. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live. Antigravity still covers only one role on a ticket, and must not be both implementer and reviewer.
+
+## 11. "/d": Call Local dsh (DeepSeek Harness)
+
+Owner, 2026-12-17 23:22 (Asia/Taipei), verbatim: 「那就添加skill内容，我打/d 后面的内容就是直接给dsh的」
+
+1. **Trigger:** When the owner types `/d`, call the local `dsh` (DeepSeek Harness CLI at `/home/box/.local/bin/dsh`, using the vault-injected environment variable `$DEEPSEEK_API_KEY`). `/d` may appear alone or in the same message as the request. `/d` itself is the trigger and is not part of the request.
+2. **Pass it through unchanged:** Pass the compliant request content after `/d` (or in the follow-up message / replied-to message) verbatim to `dsh` (e.g., `export PATH="$HOME/.local/bin:$PATH" && dsh headless "<verbatim request>"`) without translating, rewriting, supplementing, or summarizing it, and deliver the result back to the owner once it finishes.
+3. **No model/effort prompt required:** Unlike `/c`, `/o`, and `/g`, `/d` does not require asking the owner to pick a model or effort level first unless the owner explicitly specifies them.
+4. **Secret handling & boundaries:** Never print, echo, or write `$DEEPSEEK_API_KEY` to any file. This section does not authorize starting work, merging, deploying, or going live.
+
