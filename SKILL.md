@@ -113,7 +113,9 @@ Related earlier line, 16:39, verbatim:
 The owner then asked that this rule be written as a SKILL and that the SKILL be updated.
 
 1. **Trigger:** When the owner types `/c`, the assistant that receives the message applies this section immediately. `/c` may appear alone or in the same message as the request.
-2. **Ask immediately:** In Chinese, immediately ask the owner to choose the model, then the effort level. Offer only Claude Fable 5.2, Claude Sonnet 5.5, and Claude Opus 5.5. Offer only high, xhigh, and max. Do not start Claude until both are chosen.
+Owner, 2026-12-22 11:06（台北时间）, verbatim: 「修改下，/c的话，现在已经有opus5.6了，后面选择要给我5.6的选择」. When `/c` asks the owner to choose a model, also offer Claude Opus 5.6.
+
+2. **Ask immediately:** In Chinese, immediately ask the owner to choose the model, then the effort level. Offer only Claude Fable 5.2, Claude Sonnet 5.5, Claude Opus 5.5, and Claude Opus 5.6. Offer only high, xhigh, and max. Do not start Claude until both are chosen.
 3. **Local Claude CLI:** After both are chosen, use the local Claude Code CLI with the model and effort the owner chose. This is the interactive path: use the local CLI directly. Do not switch to the API, and do not use background `claude -p`.
    * New content: if this request is not a continuation of the previous `/c` content, open a new local Claude CLI conversation.
    * Continuation: owner, 2026-12-13 16:57, verbatim: 「注意，如果内容是跟之前一致的，那么不用每次/c就新建一个CLI对话框」. If this content is the same matter as the previous `/c` and continues it, keep using that previous local Claude CLI conversation. Do not open a new CLI conversation on every `/c`.
