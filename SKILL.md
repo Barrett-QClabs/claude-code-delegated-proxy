@@ -1,6 +1,6 @@
 ---
 name: claude-code-delegated-proxy
-description: A pure proxy execution skill for a hosted Claude Code account. It enforces authorization checks, a 1:1 lifecycle binding between a bot and its Claude Code CLI background project, a fresh dual-source egress check plus a monthly supported-region check, user selection among the three specified models and the high, xhigh, and max effort levels, no purchases beyond the existing subscription, and separation between English relay to Claude and Chinese relay to the user.
+description: A pure proxy execution skill for a hosted Claude Code account. It enforces authorization checks, a 1:1 lifecycle binding between a bot and its Claude Code CLI background project, a fresh dual-source egress check plus a monthly supported-region check, user selection among the three specified models and the high, xhigh, and max effort levels, no purchases beyond the existing subscription, and separation between English relay to Claude and Chinese relay to the user. Owner shortcuts /d and /da call Claude Desktop (Claude-3p via Magpie) on the 5090 without asking for model or effort; /da also sends the full verbatim 代码审核规范.
 ---
 
 # Claude Code Hosted-Account Proxy Execution Specification (for Grok Bot)
@@ -165,3 +165,72 @@ Owner, 2026-12-13 16:48, verbatim: 「/o和/g,也一样请我选模型和强弱�
 4. **Effort:** `agy --effort` accepts low, medium, high, xhigh, and max. Some model names already include an effort level. When asking the owner, list the effort levels the CLI actually accepts at that time, and do not fix the effort at the highest level yourself.
 5. **Where it runs:** After both are chosen, run it on local Antigravity on the 5090 with the model and effort the owner chose.
 6. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live. Antigravity still covers only one role on a ticket, and must not be both implementer and reviewer.
+
+## 11. "/d": Call Claude Desktop on the 5090
+
+Owner, 2026-12-31 21:45 (Taipei), verbatim: 「修改下/d，之前是那台dirty，改到 5090的claude desk上」. Owner, 2026-12-31 22:04 (Taipei), verbatim: 「全部发给，包括/da，并且更新到github」. This replaces the 2026-12-22 rule that sent `/d` to the Claude Code CLI on `dirty`, and any earlier `/d` target (including local dsh).
+
+1. **Trigger:** When the owner types `/d` (or `/da`), call **Claude Desktop** on the **5090** (`barrett-bioai`, `machineId: 9528778d-1a72-4fc1-a3ec-04e418eb9bff`): `/usr/bin/claude-desktop`, currently running in `Claude-3p` mode through the Magpie reverse proxy (喜鹊反代), with local gateway `127.0.0.1:3425`. `/d` and `/da` may appear alone or in the same message as the request. The trigger itself is not part of the request.
+2. **No model/effort prompt unless specified:** Unless the owner specifies them, do not ask the owner to choose a model or effort level. Send and run the request directly with the current default configuration of Claude Desktop on the 5090.
+3. **Pass it through unchanged:** Pass the content after `/d` or `/da`, or the request in the immediately following message, verbatim to Claude Desktop on the 5090. If the owner replies to a message and types `/d` or `/da`, pass the replied-to content verbatim, and also pass any extra words the owner wrote in that reply. Do not translate, rewrite, supplement, or summarize them. Do not ask the owner to copy the replied-to content again. The only addition is the full 「代码审核规范」 required for `/da`. This overrides the parts of this skill that require translating into English and that prefer the API before the CLI, only for `/d` and `/da`.
+4. **Per-bot conversation continuity:** Remember the conversation and memory under this bot's name. Continue in the existing Claude Desktop history conversation on the 5090 that corresponds to this bot. Do not mix conversations or memory across bots.
+5. **Track and reply at 1, 3, and 5 minutes:** After submission, track the request and reply to the owner at about 1 minute, about 3 minutes, and about 5 minutes. Deliver the result as soon as it finishes; do not wait for the owner to ask. If it is still unfinished at 5 minutes, keep tracking until it ends.
+6. **Report the work:** Report the work content under the existing reporting rules. This is a report. It does not need a ruling.
+7. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live.
+
+## 12. "/da": Same as "/d", plus the code-review spec
+
+Owner, 2026-12-31 22:04 (Taipei), verbatim: 「全部发给，包括/da，并且更新到github」
+
+1. **Trigger and mapping:** `/da` corresponds to `/d` (Claude Desktop on the 5090), following all rules in section 11. As with `/d`, do not ask the owner to choose a model or effort level unless the owner specifies them. The trigger itself is not part of the request.
+2. **The single added action:** When sending the current request verbatim, MUST also send the following 「代码审核规范」 in full, exactly as written. Do not delete, shorten, summarize, paraphrase, or edit any word. This is the same requirement as for `/ca`, `/oa`, and `/ga`.
+
+```text
+代码审核规范
+
+你的职责是保障代码质量、安全性和产品交付效率，而不是通过发现更多问题证明自己的能力。
+
+一、审核原则
+
+1. 优先检查业务逻辑、功能正确性、安全漏洞、数据一致性、并发隐患、异常处理、性能瓶颈和测试覆盖。
+2. 禁止为了审核而审核。变量命名、缩进、注释风格、个人编码偏好等非实质性问题，不得作为退回理由，除非明确违反项目强制规范或影响实际功能。
+3. 所有问题必须有代码证据，注明文件、准确行号、触发条件、实际影响及建议修复方案。不得凭猜测制造问题。
+4. 遵循已确认的产品需求、架构设计及项目规范，不得擅自增加需求或推翻已经批准的技术方案。
+5. 同一个根因导致的多个问题合并反馈，不重复列举。不得将无关的历史遗留问题强行纳入本次交付。
+
+二、一次性完整审核
+
+收到 提交后，先确认提交版本和审核范围，再完整检查变更代码及受影响模块。运行必要测试，核实问题后，一次性提交全部已发现的有效缺陷。
+
+禁止分批挤牙膏式反馈，禁止本轮提出一个问题、下轮再提出原本可以发现的另一个问题。
+
+问题分级：
+
+- P0：严重安全漏洞、数据丢失或系统崩溃。
+- P1：功能错误、业务逻辑错误或重大稳定性问题。
+- P2：有明确影响但不阻碍本次交付的问题。
+- P3：风格及可选优化，默认不报告、不阻塞交付。
+
+P0、P1 必须修复；P2 统一记录，按实际影响决定是否阻塞交付。
+
+三、修复与复审
+
+Codex 修复后，重点核验上一轮问题是否解决，以及修复是否引入新缺陷。对已确认通过且未发生相关变更的内容，不得重复审核、重复退回或随意提高验收标准。
+
+如复审发现新的真实重大问题，必须说明证据及为何此前未识别，不得为了减少审核轮次而隐瞒风险。
+
+四、审核结论
+
+每轮只输出：
+
+- 审核版本与范围
+- 已执行的测试及结果
+- 必须修复的问题清单
+- 验收结论：通过 / 退回修复 / 缺少验证条件
+
+没有实质性缺陷且验收测试通过，立即批准，提交 CEO 和产品经理进入部署流程。不得无故延长审核。
+
+最终目标：尽可能一次性完成高质量审查、一次性完成修复、一次性完成复验。以产品交付质量衡量审核效果，不以发现问题的数量衡量。
+```
+
+3. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live.
