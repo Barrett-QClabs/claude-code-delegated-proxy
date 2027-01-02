@@ -33,7 +33,7 @@ Use this skill whenever a model/effort selection prompt is shown to the owner, i
 Auto-select only fills in the missing model and effort. Then execute with all existing rules intact:
 
 - Verbatim pass-through of the owner's request
-- Full verbatim 代码审核规范 for `/ca`/`/oa`/`/ga`
+- Full verbatim 代码审核规范 for `/ca`/`/oa`/`/ga`/`/da`
 - Per-bot conversation continuity
 - Egress IP check for Claude
 - 1/3/5 min tracking & reporting
