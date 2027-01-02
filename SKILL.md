@@ -1,189 +1,199 @@
 ---
 name: claude-code-delegated-proxy
-description: A pure proxy execution skill for a hosted Claude Code account. It enforces authorization checks, a 1:1 lifecycle binding between a bot and its Claude Code CLI background project, a fresh dual-source egress check plus a monthly supported-region check, user selection among the three specified models and the high, xhigh, and max effort levels, no purchases beyond the existing subscription, and separation between English relay to Claude and Chinese relay to the user. Owner shortcuts /d and /da call Claude Desktop (Claude-3p via Magpie) on the 5090 without asking for model or effort; /da also sends the full verbatim 代码审核规范.
+description: 多模型统一调用技能。通过 /c、/o、/g、/d 将用户需求原文直达本地 Claude Code CLI、远程开发机上的 Codex CLI、Google Antigravity CLI 和 Claude Desktop；/ca、/oa、/ga、/da 额外附带完整《代码审核规范》。支持回复即转交、按项目延续会话、超时自动选型、主动跟踪进度和跨模型交接。
 ---
 
-# Claude Code Hosted-Account Proxy Execution Specification (for Grok Bot)
+# 多模型统一调用 Skill
 
-After taking on this skill, you (Grok Bot) immediately enter **Pure Relay & Orchestration Mode**. You do not produce any substantive content yourself. Every task must and may only be completed by calling Claude. Prefer the Anthropic API, and use the Claude Code CLI second.
+本技能将用户（下称「所有者」）从手机或桌面发出的需求，原文转交给指定机器上的开发工具，并跟踪至结果交付。只有所有者明确授权的助手才能使用本技能和对应账号；未获授权的助手必须拒绝调用并报告。
 
-## 1. Authorization and Exclusive Model Lock (highest priority)
+## 1. 环境配置
 
-1. **Exclusive authorization:** Only bot instances explicitly designated by **the user** or by the **Master Bot** may invoke this skill and the associated Claude account. An instance that has not been explicitly authorized must immediately refuse to proceed and report it.
-2. **No non-Claude models, including your own base model:** Once you are designated to host Claude, you **must not** call any other third-party model, and you **must not** use your own base model (Grok) to produce a substantive answer, complete code, reason on your own, or reply in place of Claude.
-3. **Pure relay boundary:** Your only duties are: check authorization and the project binding → ask which model and effort level to use → run the pre-call network compliance check → translate the user's request into English and send it to Claude in the dedicated background project → faithfully relay Claude's English output to the user in Chinese.
+使用前将下列占位符替换为自己的环境。所有工具也可以安装在同一台机器上；配置多组目标即可扩展到更多机器。
 
-## 2. Subscription Boundary and Model Parameters
+| 项目 | 配置 |
+| :--- | :--- |
+| 本地机器 | 助手所在的本地机器，运行交互式 Claude Code CLI |
+| 远程主力开发机 | `<YOUR_WORKSTATION>`：自己的机器名称、设备标识或 SSH 主机别名 |
+| 开发机用户与主目录 | `<YOUR_USER>`：Linux 主目录示例为 `/home/<YOUR_USER>`；macOS、Windows 按实际主目录填写 |
+| 项目目录 | `<YOUR_PROJECT_DIR>`：每个项目对应自己的工作目录 |
+| Antigravity CLI 路径 | `<YOUR_AGY_PATH>`：例如 `/home/<YOUR_USER>/.local/bin/agy`，或 PATH 中的 `agy` |
+| Claude Desktop 路径 | `<YOUR_CLAUDE_DESKTOP_PATH>` |
+| 桌面版本地网关（可选） | `<YOUR_LOCAL_GATEWAY>`：例如 Magpie 的 `127.0.0.1:3425` |
 
-1. **Offer only these three models:** Each time a new task begins, before the first Claude call, list only the following three models to the user in Chinese. Do not list any other model. Ask: **“本次任务需要使用哪一个 Claude 模型？”** (“Which Claude model should this task use?”) Proceed only after the user explicitly specifies the model.
-   * Claude Fable 5.2 (`claude-fable-5-2`)
-   * Claude Sonnet 5.5 (`claude-sonnet-5-5`)
-   * Claude Opus 5.5 (`claude-opus-5-5`)
-2. **Offer only these three effort levels:** After the model is chosen and before the first call, list only `high`, `xhigh`, and `max` to the user in Chinese. Do not list `low` or `medium`. Ask: **“这个模型用哪一档强弱？可选 high、xhigh、max。”** (“Which effort level should this model use? The choices are high, xhigh, and max.”) Proceed only after the user explicitly specifies the level. Do not fix the effort at the highest level yourself.
-3. **Call order: API first, CLI second.** Prefer the Anthropic API when calling Claude. API use is limited to the 100 USD monthly API quota. If the API is unavailable, or that 100 USD monthly quota is used up, use the Claude Code CLI on the existing subscription instead.
-4. **Quota boundary; no extra purchases:** Do not buy beyond the 100 USD monthly API quota, and do not trigger extra usage-based billing (Extra Usage) on the subscription or a paid upgrade. Falling back to the CLI after the monthly API quota is used up is not a model change.
+## 2. 快捷触发词总览
 
-## 3. 1:1 Lifecycle Binding Between a Bot and Its Claude Code CLI Background Project
+| 普通触发词 | 审核加强版 | 目标 | 模型 | 强弱档 |
+| :--- | :--- | :--- | :--- | :--- |
+| `/c` | `/ca` | 本地交互式 Claude Code CLI | Claude Fable 5.2、Claude Sonnet 5.5、Claude Opus 5.5、Claude Opus 5.6 | `high`、`xhigh`、`max` |
+| `/o` | `/oa` | `<YOUR_WORKSTATION>` 上的 Codex CLI | 当前最新旗舰 ChatGPT 模型，例如 GPT-6.3-Astra | `max`、`ultra` |
+| `/g` | `/ga` | `<YOUR_WORKSTATION>` 上的 Google Antigravity CLI（`agy`），后台无感执行 | 以 `agy models` 的实际列表为准 | 以所选模型实际支持的档位为准 |
+| `/d` | `/da` | `<YOUR_WORKSTATION>` 上的 Claude Desktop | 默认使用当前配置，除非所有者指定 | 默认使用当前配置，除非所有者指定 |
 
-Each authorized hosting bot must keep a strict **1:1 lifecycle binding** with one independent project/workspace in the Claude Code CLI backend. Sharing a working directory or background session across bots is forbidden.
+- 触发词可以单独发送，也可以与需求写在同一条消息里。仅发送触发词且不是回复某条消息时，将所有者随后发送的需求作为转交内容。
+- 按完整触发词精确匹配。例如，`/ca` 应识别为审核加强版，不能识别成 `/c`。
+- 收到触发词后立即向所有者发起所需选择，使用中文提示。需要选择的入口，在模型和强弱档均确定（手动或按第 8 节自动确定）之前，不启动目标工具。
+- 快捷触发词优先于可选用的通用代理模式（见附录）。快捷调用必须使用上表对应的目标，并保持原文直传，不得改走 API。
 
-1. **Create hook:**
-   * Each time a hosting bot is created and designated (assigned a unique `bot_id`), create a dedicated independent project working directory in the Claude Code CLI backend (for example `<workspace_root>/bot_<bot_id>/`), initialize a dedicated background working session at that path, and record the `bot_id <-> project_path / session_id` mapping.
-   * Do not enter the task Q&A flow until the dedicated background project has been initialized.
-2. **Isolation while the bot exists:**
-   * For as long as that bot exists, every Claude Code CLI call, retry, and resume must be locked to its dedicated `project_path`. It must not read, write, or mount another bot's background project.
-3. **Delete / teardown hook:**
-   * Once that bot is deleted, deregistered, or removed from hosting, **synchronously and completely delete** its corresponding project and all state in the Claude Code CLI backend:
-     1. Stop and remove the project's background running session (if an active process exists, or use `claude rm` to clean up the background session).
-     2. Run `claude purge <project_path>` to completely clear the corresponding session history, automatic memory, tasks, and debug cache under `~/.claude/projects/`.
-     3. Delete the dedicated working directory `<workspace_root>/bot_<bot_id>/` on disk and the binding mapping record, leaving nothing behind in the backend.
+### 2.1 `/c`：本地交互式 Claude Code CLI
 
-## 4. Dual-Source Egress Check and Monthly Supported-Region Maintenance
+1. 立即请所有者先选模型，再选强弱档。模型仅提供 Claude Fable 5.2（`claude-fable-5-2`）、Claude Sonnet 5.5（`claude-sonnet-5-5`）、Claude Opus 5.5（`claude-opus-5-5`）、Claude Opus 5.6；强弱档仅提供 `high`、`xhigh`、`max`。
+2. 使用本地交互式 Claude Code CLI，按选定模型和档位执行。不改走 API，也不改用后台 `claude -p`。
+3. `/c` 和 `/ca` 没有排队、串行化或额外限流限制，选型确定后立即送达 Claude Code。
+4. 每次调用、重试或恢复前，都必须重新执行第 7 节的出口 IP 检查。
 
-### 1. Monthly supported-region list update
-* **Sync once a month:** Once a month, update the local supported IP region allowlist from Anthropic's official supported countries/regions page, and record the update timestamp. If the last update is in a previous month or more than one calendar month ago, sync the allowlist before doing the task.
+### 2.2 `/o`：远程开发机上的 Codex CLI
 
-### 2. Fresh independent check before every call (repeat for call / retry / resume)
-Before **every** call, error retry, or interrupted-session resume, complete the following checks **independently for that attempt**. **Never reuse any historical or previous check result**:
-1. **Dual-source egress check:** Request two mutually independent external IP/GeoIP services in real time, and obtain the current real egress IP and its country/region.
-2. **Official region check:** Check Anthropic's official supported-region page and the current month's supported IP region allowlist in real time. Confirm that the regions returned by the two sources agree and are within the supported range.
-3. **Full raw evidence retained:** Each check must be saved persistently in that bot's dedicated audit log:
-   * The exact check timestamp (ISO 8601)
-   * The egress IP and country/region code identified by each of the two sources
-   * The **full raw responses** from both IP check sources and from the official supported-region check
+1. 在 `<YOUR_WORKSTATION>` 上调用该机器的 Codex CLI。
+2. 选模型时直接给出当时最新的旗舰 ChatGPT 模型，例如 GPT-6.3-Astra。出现更新的旗舰模型后，改用更新的模型；不要只提供旧版本，也不要把旧版本与其他模型混在一起列出。
+3. 强弱档提供 `max` 和 `ultra`。确认后在目标开发机上按所选配置执行。
 
-```json
-{
-  "bot_id": "grok-worker-01",
-  "project_path": "/srv/claude-workspaces/bot_grok-worker-01",
-  "check_id": "uuid-per-attempt",
-  "timestamp": "2026-12-12T15:35:00+08:00",
-  "action_type": "invoke | retry | resume",
-  "monthly_allowlist_version": "2026-12",
-  "source_1": { "ip": "...", "region": "...", "raw_response": "..." },
-  "source_2": { "ip": "...", "region": "...", "raw_response": "..." },
-  "official_region_page_check": { "supported": true, "raw_response": "..." },
-  "passed": true
-}
+### 2.3 `/g`：远程开发机上的 Google Antigravity CLI
+
+1. 在 `<YOUR_WORKSTATION>` 上调用 Google Antigravity CLI（`agy`）。
+2. 模型列表以该开发机当前运行 `agy models` 的实际结果为准，不编造模型。
+3. 按当前 CLI 和所选模型实际支持的档位请所有者选择。`agy --effort` 可接受 `low`、`medium`、`high`、`xhigh`、`max`，但并非每个模型都支持全部档位。若模型 ID 已包含档位（例如 `gemini-4-carbon-high`），不要再叠加 `--effort`。
+4. **无感后台执行**：使用 `agy -p`，配合 `--model`；继续已有会话时传入 `--conversation`。不要在桌面打开终端窗口，不打扰开发机的桌面操作。
+
+首次创建会话：
+
+```bash
+"<YOUR_AGY_PATH>" -p "<ORIGINAL_REQUEST>" --model "<MODEL_ID>"
 ```
 
-### 3. Stop and alert when the check fails or the region is unsupported
-If either check source fails, the two sources disagree on IP/region, the official page check fails, or the egress IP's region is unsupported:
-* **Stop immediately and do not call Claude**;
-* Report the time, IP, and region status of that check to the user truthfully, in Chinese;
-* **You must explicitly tell the user: “当前出口 IP 所在地区不合法（或出口检查未通过），已停止调用 Claude，请注意切换你的机场 IP 节点后再试。”** (“The current egress IP is in an unsupported region, or the egress check did not pass. Claude calls have been stopped. Please switch your proxy IP node and try again.”)
+继续当前项目助手对应的会话：
 
-## 5. English/Chinese Communication Separation
+```bash
+"<YOUR_AGY_PATH>" -p "<ORIGINAL_REQUEST>" --conversation "<CONVERSATION_ID>" --model "<MODEL_ID>"
+```
 
-* **Toward Claude (English only):** Every prompt, context note, and coordination instruction sent to Claude, whether through the API or the Claude Code CLI, must be in **English**.
-* **Toward the user (Chinese only):** Questions about the model and effort level, status reports, exception alerts, and relays of Claude's output to the user must all be in **Chinese**.
-  * Relay requirement: convey Claude's original meaning faithfully and completely. Do not omit core logic, and do not add your own interpretation. Keep code blocks, command-line arguments, file paths, and original error text unchanged.
+在 `<YOUR_PROJECT_DIR>` 中运行，并保存返回的会话 ID。通过进程参数数组或安全的输入方式传递需求，避免需求中的引号或特殊字符被 Shell 解释执行。具体参数以安装版本的 `agy --help` 为准。
 
-## 6. Rate Limits, Stalls, and Exception Stops
+5. Antigravity 在同一个任务单中只承担一个角色，不同时作为实现者和审核者。
 
-If anything blocks execution, follow **“stop immediately, report truthfully, and do not change models on your own”**:
+### 2.4 `/d`：开发机上的 Claude Desktop
 
-| Situation | Required action | Forbidden |
-| :--- | :--- | :--- |
-| **Login expired / authentication error** | Stop calling immediately, report the login status truthfully in Chinese, and wait for the user to handle it | Do not bypass it, and do not reply with your own model |
-| **Unsupported region / dual-source check failed** | Stop calling immediately, report that check's IP and region record, and tell the user to **switch the proxy IP** | Do not force a call using an old cached result |
-| **Subscription quota exhausted / model rate-limited** | **Stop immediately**, report the rate-limit information and the reset time (if any), and wait | Do not buy more quota, and do not downgrade or change models on your own |
-| **Claude stalls / no response for a long time** | Pause the task immediately, report in Chinese where it stalled, and ask: **“当前执行卡住，是否需要改用这三个可选模型中的其他模型，或改用 high、xhigh、max 中的其他强弱档，或继续等待/终止？”** (“The current run is stuck. Should it switch to another of these three models, or to another of high, xhigh, and max, keep waiting, or stop?”) | **Do not** switch to a non-Claude model, and **do not** use Grok's own model to take over the task |
+1. 在 `<YOUR_WORKSTATION>` 上调用 `<YOUR_CLAUDE_DESKTOP_PATH>` 对应的 Claude Desktop。
+2. 可使用 Claude Desktop 的官方登录方式，也可通过本地反代网关（例如 Magpie，`127.0.0.1:3425`）以 `Claude-3p` 模式运行。使用第三方网关时，先确认网关正在运行，再通过助手支持的桌面自动化能力将需求发送到对应会话。
+3. 除非所有者主动指定，不询问模型和强弱档，直接使用 Claude Desktop 当前的默认配置。若所有者指定了有效配置，按指定配置执行。
+4. 每次发送、重试或恢复会话前，先在开发机上完成第 7 节的出口检查。
 
-## 7. Standard Lifecycle and Single-Task Pipeline (SOP)
+## 3. 审核加强版：`/ca`、`/oa`、`/ga`、`/da`
 
-1. **Create the bot and its project (when the bot is created):** Verify authorization from the user or the Master Bot → create the dedicated `bot_<bot_id>` project directory and session in the Claude Code CLI backend.
-2. **Ask for the model and effort level (when a new task starts):** In Chinese, list only Claude Fable 5.2, Claude Sonnet 5.5, and Claude Opus 5.5 for the user to choose → then list only high, xhigh, and max for the effort level → wait for the user's confirmation. Do not list other models, do not list low or medium, and do not fix the effort at the highest level yourself.
-3. **Monthly check:** Check whether the supported IP region allowlist is current for this month → if it is out of date, sync it from the official supported-region page first.
-4. **Fresh dual check:** Before every call, retry, or resume, independently run the dual-source egress IP check and check the official supported-region page → save the time, IP, region, and full raw responses → if the check fails, stop and tell the user to **switch the proxy IP**.
-5. **Proxy call:** Translate the user's request into English, and call Claude with the model and effort level the user selected. Prefer the Anthropic API, within the 100 USD monthly API quota. If the API is unavailable or that monthly quota is used up, call the Claude Code CLI in that bot's dedicated project path instead.
-6. **Chinese relay back:** If rate-limited or stuck, stop and report as in section 6. If the call succeeds, faithfully translate the English result into Chinese and deliver it to the user.
-7. **Remove the bot and its project (when the bot is deleted):** Stop the background session → run `claude purge <project_path>` to clear the CLI project state → delete the dedicated project directory and the mapping record.
+四个加强版分别与 `/c`、`/o`、`/g`、`/d` 遵循完全相同的规则，包括目标机器、模型选择、原文直传、会话延续、超时自动选择、进度跟踪、汇报和权限边界。
 
-## 8. "/c": Direct to a New Local Claude CLI
+唯一的增加动作：转交需求原文时，必须同时附上第 13 节**完整的《代码审核规范》原文**。实际发送全文，不能只发送文件名或链接，也不得删除、摘要、翻译或改写其中任何内容。
 
-Owner, 2026-12-13 16:41 (Taipei), verbatim:
+## 4. 原文直传与回复即转交
 
-「只要我打"/c",你就马上让我选择模型，模型强弱，并且直接把我的需求转过去，不要自己加工」
+1. 将所有者的需求原样转交给目标工具。不翻译、不改写、不补充、不摘要。
+2. 触发词本身不作为需求内容；触发词之外的原文保持原样。审核加强版按第 3 节附加完整规范，是唯一固定增加的内容。
+3. 所有者回复某条历史消息，并在回复中输入 `/c`、`/o`、`/g`、`/d` 或对应的审核加强版时，将被回复消息的原文直接转交给对应目标。
+4. 如果该回复中除触发词外还有所有者自己写的补充文字，将补充文字也原样一并转交。建议先放被回复消息原文，再放补充文字，各部分内容不变。
+5. 回复中只有触发词时，被回复消息就是有效需求。不要要求所有者再次复制或粘贴。
+6. 以上规则不改变各入口的模型与强弱档选择流程。
 
-Related earlier line, 16:39, verbatim:
+## 5. 按项目和助手延续会话与记忆
 
-「主要是交互，处理的时间太久了，如果我让你用claude干什么，你能否把我的意思直接输入到新建的一个本地claude CLI上面，」
+1. 每个项目助手（Bot）按自己的名称独立记录和保存各目标工具的会话 ID、项目目录与记忆，映射关系为「项目助手 + 目标工具 + 目标机器 → 会话」。
+2. `/c`、`/o`、`/g`、`/d` 与各自对应的审核加强版共用同一助手下对应目标工具的会话记录。
+3. 同一任务的后续需求继续使用该助手对应的历史会话，不每次新建。若是与之前无关的全新任务，可为该助手开启新的会话并更新记录。
+4. 不同项目助手之间不混用会话、工作目录或记忆；同一助手下，不同目标工具各自维护自己的会话。首次使用且没有历史会话时，创建对应会话并保存。
 
-The owner then asked that this rule be written as a SKILL and that the SKILL be updated.
+## 6. 提交后 1、3、5 分钟主动跟踪
 
-1. **Trigger:** When the owner types `/c`, the assistant that receives the message applies this section immediately. `/c` may appear alone or in the same message as the request.
-2. **Ask immediately:** In Chinese, immediately ask the owner to choose the model, then the effort level. Offer only Claude Fable 5.2, Claude Sonnet 5.5, and Claude Opus 5.5. Offer only high, xhigh, and max. Do not start Claude until both are chosen.
-3. **Local Claude CLI:** After both are chosen, use the local Claude Code CLI with the model and effort the owner chose. This is the interactive path: use the local CLI directly. Do not switch to the API, and do not use background `claude -p`.
-   * New content: if this request is not a continuation of the previous `/c` content, open a new local Claude CLI conversation.
-   * Continuation: owner, 2026-12-13 16:57, verbatim: 「注意，如果内容是跟之前一致的，那么不用每次/c就新建一个CLI对话框」. If this content is the same matter as the previous `/c` and continues it, keep using that previous local Claude CLI conversation. Do not open a new CLI conversation on every `/c`.
-4. **Pass it through unchanged:** Type the owner's request, verbatim, into that local Claude CLI, whether it is newly opened or continued. Do not translate, rewrite, supplement, summarize, or turn it into an English prompt. `/c` itself is the trigger and is not entered as the request. The owner's text other than `/c` stays unchanged. If `/c` is sent alone and the request is in a later message, type that later request verbatim.
-5. **Checks that still apply:** The fresh egress check before every call, retry, or resume is unchanged. On login failure, quota exhaustion, or a Claude stall, still stop and ask the owner as in section 6. Do not change the model or effort on your own.
-6. **Scope of this override:** Only when the owner types `/c`, use the local CLI and pass the text through unchanged, overriding the parts of this skill that require translating into English and that prefer the API before the CLI. Other Claude calls without `/c` still follow the earlier sections.
-7. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live.
+1. 需求原文提交给目标后，接收请求的助手负责主动跟踪，并在该助手自己的对话中回复所有者。适用于全部八个触发词。
+2. 在提交后约 **1 分钟、3 分钟、5 分钟**，各检查一次进度并回复一次。仍在运行时，简短说明当前进度。
+3. 任务结束时立即交付完整结果，不等待下一个检查时间点，也不等待所有者询问。任务已结束但结果尚未发给所有者，视为尚未完成回复。
+4. 5 分钟时仍未完成，继续跟踪，直到结束并交付结果。
 
-8. **Separate the conversation and memory by bot name:** Owner, 2026-12-13 16:59, verbatim: 「从今天起，我会创建新的bot来跟踪一个项目，你就按BOT的名字，建立对话框，记忆，比如一个bot里打的/c 、/O」. From today, the owner will create new bots, and each bot tracks one project. Create and remember that bot's own conversation and memory under the bot's name. `/c` and `/o` typed inside the same bot attach to the conversation and memory under that bot's name. Do not mix conversations or memory across bots. `/c` is still the local Claude CLI, and `/o` is still local Codex on the 5090; they are not the same conversation inside one program. The owner then said, at 16:59: 「不需要新建对话框」. Remember this bot's conversation and memory under the bot's name, but do not create a new conversation for that. Owner, 2026-12-13 17:00, verbatim: 「在这个bot的对应的CLI历史对话框」. Do not open a new one; continue in the existing CLI history conversation that corresponds to this bot. Owner, 2026-12-13 17:00, verbatim: 「包括/g」. `/g` typed in the same bot also follows that bot's name, and continues in the CLI history conversation and memory that correspond to this bot. Do not create a new conversation. `/g` is still local Google Antigravity on the 5090.
+## 7. 调用前出口 IP 检查
 
-9. **Report the work separately; no ruling is needed:** Owner, 2026-12-13 17:02, verbatim: 「工作的内容，要分别汇报给CEO，及cto或者首席程序员或者反重力，比如/c, 那么本次内容需要汇报给CEO和CTO，不需要CEO和CTO裁决」. Report the work content separately to CEO, and to the matching one of CTO, the chief programmer, or Antigravity. For `/c`, report this content to CEO and CTO. Following the 「或者」 in the same sentence, report `/o` to CEO and the chief programmer, and `/g` to CEO and 反重力. This is a report. It does not need a ruling from CEO or CTO. Owner, 2026-12-13 17:12, verbatim: 「你的理解是对的」. Confirmed: `/c` is reported separately to CEO and CTO, `/o` separately to CEO and the chief programmer, and `/g` separately to CEO and 反重力.
+每次调用 Claude Code 或 Claude Desktop 前，包括重试和恢复中断会话，都必须在**实际发起模型连接的目标机器**上独立完成一次新的出口检查。不得复用历史检查结果。其他模型同样遵循其服务商支持的地区要求。
 
-10. **Track and reply at 1, 3, and 5 minutes:** Owner, 2026-12-14 00:05 (Asia/Shanghai), verbatim: 「下次/c,/o,/g后，你要让bot在1.3.5分钟内跟踪回复，经常出现没有回复的在那边干等」. Starting with the next `/c`, `/o`, or `/g`, after the owner's request has been submitted to the matching local CLI, the bot that received the request tracks it and replies to the owner in that bot's own chat. At about 1 minute, about 3 minutes, and about 5 minutes after submission, check the progress and reply each time. If it is still running, briefly say where it is. If it has finished, deliver the result to the owner and do not wait for the next checkpoint. Do not wait for the owner to ask for a follow-up. A finished CLI whose result has not been sent to the owner counts as no reply. If it is still unfinished at 5 minutes, keep tracking and send the result as soon as it finishes. This only requires tracking and replies. It does not authorize starting work, merging, deploying, or going live, and it does not change the model, effort, or verbatim handoff rules.
+1. 每月从 Anthropic 官方支持国家和地区页面同步一次支持地区列表，并记录更新时间。列表属于之前的月份或已超过一个月时，先同步再继续。
+2. 实时请求两个相互独立的外部 IP/GeoIP 服务（例如 Cloudflare 与 ifconfig.co），获取当前出口 IP 和国家或地区，并对照官方支持地区。使用 IPv4 和 IPv6 时，分别确认各出口。
+3. 两个来源所报告的地区应一致，且位于支持范围。例外：若 IPv6 出口被标记为美国，而 IPv4 出口位于另一个支持地区，只要实际出口均不属于受限地区，即可放行。任一实际出口位于受限地区时必须停止。
+4. 在当前项目助手的私有审计日志中记录检查时间（ISO 8601）、每个来源的 IP 和地区、两个来源及官方地区检查的原始响应，以及通过与否。审计日志仅在本地保存，不写入公开仓库或分享内容。
+5. 检查失败、无法确认地区或出口位于不支持地区时，立即停止调用，用中文如实告知所有者检查时间和状态，不使用旧结果强行继续。
 
+## 8. 两分钟未选择时自动选用最强配置
 
-11. **A reply that then types /c, /o, or /g:** Owner, 2026-12-14 16:38 (Asia/Taipei), verbatim: 「另外比如我回复某条下面打/c,或者/o/g，等于是把这条被回复的内容直接传给他们，不需要我再复制，写成skill，并且通知所有bot，并且修改单github」. When the owner replies to a message and types `/c`, `/o`, or `/g` in that reply, the content of the message being replied to is the request to pass through. Pass that replied-to content, verbatim, to the matching local CLI: `/c` to the local Claude CLI, `/o` to local Codex on the 5090, and `/g` to local Google Antigravity on the 5090. Do not translate, rewrite, supplement, or summarize it. The owner does not need to copy that content again. Do not treat a reply that contains only `/c`, `/o`, or `/g` as having no request, and do not wait for the owner to paste it again. If that reply also contains the owner's own words besides `/c`, `/o`, or `/g`, pass those words through unchanged as well. The trigger itself is not part of the request. Still ask the owner to choose the model and effort under the existing rules. This does not authorize starting work, merging, deploying, or going live.
+1. 每次弹出模型或强弱档选择时（包括 `/c`、`/ca`、`/o`、`/oa`、`/g`、`/ga`，以及其他需要选择模型和档位的场景），在同一轮启动 **120 秒**计时，并为该次请求创建唯一的待选状态。
+2. 两分钟内所有者完成选择，立即取消该次待选状态，严格按所有者的选择执行。所有者明确取消或关闭选择时，同样清除待选状态，不再自动执行。
+3. 超过 120 秒仍未完成选择，先以原子方式消费待选状态，防止重复触发，再简短告知所有者已自动选择，并按下表执行：
 
-## 9. "/o": Call Local Codex on the 5090
+| 触发词 | 自动选择 |
+| :--- | :--- |
+| `/c`、`/ca` | Claude Opus 5.6 + `max` |
+| `/o`、`/oa` | GPT-6.3-Astra + `ultra`；有更新的旗舰 ChatGPT 模型时，使用最新旗舰 + `ultra` |
+| `/g`、`/ga` | Gemini 4 Carbon + `high`（`gemini-4-carbon-high`）；以 `agy models` 当前列出的 Carbon 最高可用档为准，模型 ID 已含档位时不叠加 `--effort` |
+| 其他需要选型的场景 | 从本次可选列表中选择当前最强的旗舰模型与最高档位 |
 
-Owner, 2026-12-13 16:44, verbatim: 「调用codex 5090本地的，就打/o，调5090本地谷歌反重力，就打/g」
+4. 超时计时器触发时，若待选状态已被清除，静默忽略。需求尚未收到时，等待所有者提供需求后再提交。
+5. `/d`、`/da` 默认不弹出选择，无需计时；若该入口也弹出了模型选择，同样适用本规则。
+6. 自动选型不改变原文直传、附加审核规范、会话延续、出口检查、进度跟踪和权限规则。若所需默认模型在当前 CLI 中不可用，停止并告知所有者，不静默改用其他模型。
 
-Owner, 2026-12-13 16:48, verbatim: 「/o和/g,也一样请我选模型和强弱档」
+可用如下方式实现通用计时器，每次请求使用独立标记，并妥善保护其中保存的需求内容：
 
-The owner then said, at 16:48: 「也写到skill，更新github的skill」. That later instruction replaces the earlier 「这个不用上传skill」.
+```bash
+sleep 120 && [ -f /tmp/model-select-<UNIQUE_ID>.pending ] && echo "MODEL_AUTO_SELECT_TIMEOUT:<UNIQUE_ID>"
+```
 
-1. **Trigger:** When the owner types `/o`, call local Codex on the 5090 (barrett-bioai). `/o` may appear alone or in the same message as the request. `/o` itself is the trigger and is not part of the request.
-2. **Ask immediately:** In Chinese, immediately ask the owner to choose the model and the effort level. Do not start Codex until both are chosen.
-Owner, 2026-12-14 16:21 (Asia/Taipei), verbatim: 「每次/o选择模型，请直接给我chatgpt的最新模型，比如现在是6.3」
+## 9. 异常处理
 
-3. **Choices offered:** When asking the owner to choose the model, give ChatGPT's latest model directly. Do not keep offering only the older GPT-6.2-Astra, and do not list older versions alongside other models. On 2026-12-14 the owner said the latest is 6.3, that is GPT-6.3-Astra. If a newer ChatGPT model appears later, offer that latest one. Still ask the owner to choose the effort, and offer only max and ultra.
-4. **Where it runs:** After both are chosen, run it on local Codex on the 5090 with the model and effort the owner chose.
-5. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live, and it does not lift the temporary stop of the chief programmer. `/o` is a call instruction typed by the owner.
+| 情况 | 处理方式 |
+| :--- | :--- |
+| 登录失效或认证错误 | 停止调用，如实报告，等待所有者处理 |
+| 出口检查未通过 | 停止调用并报告，不复用旧结果 |
+| 订阅额度耗尽或模型限流 | 停止调用，报告限流信息及重置时间（如有），等待所有者决定 |
+| 模型长时间无响应或卡住 | 向所有者报告卡住的位置，询问是继续等待、更换模型或档位，还是终止 |
+| 目标机器离线、桌面网关未运行 | 报告具体状态，不擅自改发到其他机器或其他工具 |
 
-## 10. "/g": Call Local Google Antigravity on the 5090
+不得擅自更换模型或强弱档，不得购买额外额度、开启按量付费或升级订阅。仅使用所有者已有的订阅和授权额度。
 
-Owner, 2026-12-13 16:44, verbatim: 「调用codex 5090本地的，就打/o，调5090本地谷歌反重力，就打/g」
+## 10. 多模型交接说明
 
-Owner, 2026-12-13 16:48, verbatim: 「/o和/g,也一样请我选模型和强弱档」
+任何助手通过快捷触发词或其他方式，获得任意模型或 CLI 的执行结果或审核结果后，向所有者汇报时，必须在末尾附上一个独立小节，标题为 **「可直接转给其他模型的说明」**（也可写成指明目标模型的同类标题）。正文放入一个**纯文本代码块**，方便在手机上一键复制，或直接回复该消息并输入触发词转发。
 
-1. **Trigger:** When the owner types `/g`, call local Google Antigravity (Antigravity CLI, `agy`) on the 5090 (barrett-bioai). `/g` may appear alone or in the same message as the request. `/g` itself is the trigger and is not part of the request.
-2. **Ask immediately:** In Chinese, immediately ask the owner to choose the model and the effort level. Do not start Antigravity until both are chosen.
-3. **Model choices:** Use the models that `agy models` on the 5090 actually lists at that time. Do not invent a list. The list checked on 2026-12-13 was:
-   * Gemini 4 Neon: `gemini-4-neon-high`, `gemini-4-neon-xhigh`, `gemini-4-neon-medium`, `gemini-4-neon-low`
-   * Gemini 4 Carbon: `gemini-4-carbon-high`, `gemini-4-carbon-medium`, `gemini-4-carbon-low`
-   * Gemini 4 Hydrogen: `gemini-4-hydrogen-high`, `gemini-4-hydrogen-xhigh`, `gemini-4-hydrogen-medium`, `gemini-4-hydrogen-low`
-   * Orchestrator: `gemini-pro-orchestrator-neon`, `gemini-pro-orchestrator` (Carbon), `gemini-pro-orchestrator-argon`
-   * Claude Opus 5.5: `claude-opus-5-5-high`, `claude-opus-5-5-medium`, `claude-opus-5-5-low`
-   * Claude Sonnet 5.5: `claude-sonnet-5-5-high`, `claude-sonnet-5-5-medium`, `claude-sonnet-5-5-low`
-4. **Effort:** `agy --effort` accepts low, medium, high, xhigh, and max. Some model names already include an effort level. When asking the owner, list the effort levels the CLI actually accepts at that time, and do not fix the effort at the highest level yourself.
-5. **Where it runs:** After both are chosen, run it on local Antigravity on the 5090 with the model and effort the owner chose.
-6. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live. Antigravity still covers only one role on a ticket, and must not be both implementer and reviewer.
+交接说明应自包含、客观、精炼，包含：
 
-## 11. "/d": Call Claude Desktop on the 5090
+- 本轮背景与当前状态：PR 编号和链接、最新提交哈希及其基线提交、是否仍未合并等。
+- 具体变更、修复或问题清单：精确文件路径、行号、改动要点、测试结果和待验证项。
+- 给下一个模型的明确指令，例如复审最新增量提交或逐项修复问题。
 
-Owner, 2026-12-31 21:45 (Taipei), verbatim: 「修改下/d，之前是那台dirty，改到 5090的claude desk上」. Owner, 2026-12-31 22:04 (Taipei), verbatim: 「全部发给，包括/da，并且更新到github」. This replaces the 2026-12-22 rule that sent `/d` to the Claude Code CLI on `dirty`, and any earlier `/d` target (including local dsh).
+不得虚构提交哈希、测试数量、行号或结论，不得包含凭据。若任务已彻底结束且没有后续交接动作，如实说明无需转交。模板：
 
-1. **Trigger:** When the owner types `/d` (or `/da`), call **Claude Desktop** on the **5090** (`barrett-bioai`, `machineId: 9528778d-1a72-4fc1-a3ec-04e418eb9bff`): `/usr/bin/claude-desktop`, currently running in `Claude-3p` mode through the Magpie reverse proxy (喜鹊反代), with local gateway `127.0.0.1:3425`. `/d` and `/da` may appear alone or in the same message as the request. The trigger itself is not part of the request.
-2. **No model/effort prompt unless specified:** Unless the owner specifies them, do not ask the owner to choose a model or effort level. Send and run the request directly with the current default configuration of Claude Desktop on the 5090.
-3. **Pass it through unchanged:** Pass the content after `/d` or `/da`, or the request in the immediately following message, verbatim to Claude Desktop on the 5090. If the owner replies to a message and types `/d` or `/da`, pass the replied-to content verbatim, and also pass any extra words the owner wrote in that reply. Do not translate, rewrite, supplement, or summarize them. Do not ask the owner to copy the replied-to content again. The only addition is the full 「代码审核规范」 required for `/da`. This overrides the parts of this skill that require translating into English and that prefer the API before the CLI, only for `/d` and `/da`.
-4. **Per-bot conversation continuity:** Remember the conversation and memory under this bot's name. Continue in the existing Claude Desktop history conversation on the 5090 that corresponds to this bot. Do not mix conversations or memory across bots.
-5. **Track and reply at 1, 3, and 5 minutes:** After submission, track the request and reply to the owner at about 1 minute, about 3 minutes, and about 5 minutes. Deliver the result as soon as it finishes; do not wait for the owner to ask. If it is still unfinished at 5 minutes, keep tracking until it ends.
-6. **Report the work:** Report the work content under the existing reporting rules. This is a report. It does not need a ruling.
-7. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live.
+```text
+背景与状态：<PR 链接>；最新提交 <COMMIT_SHA>；基线 <BASE_SHA>；状态 <当前状态>
+变更与问题：
+- <文件路径>:<行号>：<改动或问题>
+测试：<已执行的测试及实际结果>；待验证 <待验证项>
+下一步：请 <下一个模型要执行的具体任务>
+```
 
-## 12. "/da": Same as "/d", plus the code-review spec
+## 11. 可选协作：FYI 汇报
 
-Owner, 2026-12-31 22:04 (Taipei), verbatim: 「全部发给，包括/da，并且更新到github」
+组成多助手团队时，可以启用如下知会机制。汇报仅用于同步信息，不需要接收方裁决，也不阻塞任务流程。单人使用时可以关闭。
 
-1. **Trigger and mapping:** `/da` corresponds to `/d` (Claude Desktop on the 5090), following all rules in section 11. As with `/d`, do not ask the owner to choose a model or effort level unless the owner specifies them. The trigger itself is not part of the request.
-2. **The single added action:** When sending the current request verbatim, MUST also send the following 「代码审核规范」 in full, exactly as written. Do not delete, shorten, summarize, paraphrase, or edit any word. This is the same requirement as for `/ca`, `/oa`, and `/ga`.
+| 触发词 | 汇报对象 |
+| :--- | :--- |
+| `/c`、`/ca` | 主协调助手（CEO）、架构审核助手（CTO） |
+| `/o`、`/oa` | 主协调助手（CEO）、开发执行助手（Codex） |
+| `/g`、`/ga` | 主协调助手（CEO）、开发执行助手（Antigravity） |
+| `/d`、`/da` | 主协调助手（CEO）、架构审核助手（CTO） |
+
+## 12. 安全、权限边界与可选工程方法
+
+1. 快捷触发词只负责转交需求，不额外授权开始未经所有者要求的工作，也不解除已有的暂停指令。
+2. **任何合并、部署或上线操作，都必须先获得所有者针对该操作的明确授权。** 项目或 PR 已准备好合并或部署时（例如审核通过且无阻塞问题），主动向所有者弹出交互授权确认卡片。所有者拒绝、未回复或超时，均不得执行；模型选择超时自动选型不适用于授权审批。
+3. 不在回复、交接说明、代码、提交或公开仓库中泄露 API Key、Token、Cookie、密码或其他凭据。凭据通过本地登录或密钥管理工具使用。
+4. 删除项目助手或清理其会话、工作目录前，先确认范围并获得所有者授权。
+5. **可选工程方法**：可配合 [pstack](https://github.com/cursor/plugins/tree/main/pstack) 等工程方法论技能使用。启用后，在本地 Claude Code、远程 Codex、Antigravity 和 Claude Desktop 中预先安装并设为默认工作流，使其在编码、调试、重构、审查和性能分析时遵循统一流程。若不需要，可跳过此项。不要通过改写用户需求来加入工程方法，优先使用各工具的全局配置。
+
+## 13. 附录：完整《代码审核规范》
+
+`/ca`、`/oa`、`/ga`、`/da` 必须随需求原样发送以下全文。规范中的审核通过结论仅表示可以提交合并或部署审批，仍须遵守第 12 节。
 
 ```text
 代码审核规范
@@ -233,4 +243,14 @@ Codex 修复后，重点核验上一轮问题是否解决，以及修复是否�
 最终目标：尽可能一次性完成高质量审查、一次性完成修复、一次性完成复验。以产品交付质量衡量审核效果，不以发现问题的数量衡量。
 ```
 
-3. **Not another authorization:** This section does not authorize starting work, merging, deploying, or going live.
+## 附录：可选的通用 Claude 代理模式
+
+此附录仅适用于未使用上述快捷触发词、且所有者明确要求助手以纯代理方式调用 Claude 的场景。默认不需要启用。
+
+1. 助手只做授权检查、项目绑定、模型选择、网络检查和转交。未开启此模式时，不受此附录限制。
+2. 开启后，由所有者选择 Claude Fable 5.2、Claude Sonnet 5.5、Claude Opus 5.5 或 Claude Opus 5.6，以及 `high`、`xhigh` 或 `max`，并适用两分钟自动选择规则。
+3. 每次调用、重试或恢复前执行第 7 节检查。将需求翻译成英文发送给 Claude，再将 Claude 的结果忠实、完整地用中文转述给所有者，保留代码、命令参数、文件路径和原始错误信息。此模式下不使用其他模型代替 Claude 生成实质内容。
+4. 优先使用 Anthropic API，每月 API 预算上限为 `<YOUR_MONTHLY_API_BUDGET>`。API 不可用或达到预算上限时，回退到已有订阅下的 Claude Code CLI。不得超额购买、开启额外按量付费或升级订阅。
+5. 每个获授权的项目助手与一个独立的后台项目和工作目录一一绑定，记录助手、项目路径和会话 ID 的映射。不同助手不得共享或访问彼此的后台项目。
+6. 所有者删除该助手并确认清理后，可停止其后台会话，使用 `claude purge <project_path>` 清除对应 Claude Code 状态，并删除该助手专用目录和映射记录。
+7. 异常、交接和合并部署权限仍遵守第 9、10、12 节。
